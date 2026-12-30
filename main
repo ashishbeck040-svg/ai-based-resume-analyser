@@ -1,0 +1,44 @@
+package resume;
+
+/** Tiny dependency-free test. Exits with code 1 on failure (used by GitHub Actions). */
+public class SelfTest {
+
+    public static void main(String[] args) {
+        String resume = """
+                Asha Verma
+                asha@example.com  +91 98765 43210
+
+                Summary
+                Final year student interested in backend development.
+
+                Education
+                B.Tech Computer Science, 2026
+
+                Experience
+                Intern - built a REST API with Java and Spring Boot, improved response time by 30%.
+                Developed and tested 12 endpoints, deployed with Docker.
+
+                Skills
+                Java, SQL, Git, GitHub, Docker, teamwork
+
+                Projects
+                AI Resume Analyzer - implemented keyword scoring in Java and designed the HTML front end.
+                """;
+        String job = "Looking for a Java developer with Spring Boot, Docker, AWS and Kubernetes.";
+
+        String json = ResumeAnalyzer.analyze(resume, job);
+        System.out.println(json);
+
+        check(json.contains("\"score\":"), "score missing");
+        check(json.contains("\"missingSkills\":[\"aws\"]"), "aws should be reported as missing");
+        check(json.contains("\"email\":true"), "email should be detected");
+        System.out.println("All checks passed.");
+    }
+
+    static void check(boolean ok, String msg) {
+        if (!ok) {
+            System.err.println("FAILED: " + msg);
+            System.exit(1);
+        }
+    }
+}

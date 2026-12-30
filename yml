@@ -1,0 +1,9 @@
+{
+  "java.project.sourcePaths": ["src"],
+  "java.project.outputPath": "out",
+  "java.configuration.updateBuildConfiguration": "automatic",
+  "files.exclude": {
+    "out": true
+  },
+  "editor.formatOnSave": true
+}

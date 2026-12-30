@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Resume Analyzer</title>
+<style>
+  :root {
+    --bg: #f4f6f9; --panel: #ffffff; --ink: #14213d; --muted: #5b6577;
+    --line: #d9dee7; --accent: #0f766e; --warn: #b45309; --bad: #b42318;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #0e1522; --panel: #162033; --ink: #e8edf5; --muted: #9aa6ba;
+            --line: #2a364d; --accent: #2dd4bf; --warn: #fbbf24; --bad: #f87171; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 16px/1.55 "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+  main { max-width: 1040px; margin: 0 auto; padding: 32px 20px 64px; }
+  h1 { font-size: 1.9rem; margin: 0 0 4px; letter-spacing: -0.01em; }
+  .sub { color: var(--muted); margin: 0 0 28px; max-width: 60ch; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 760px) { .grid { grid-template-columns: 1fr; } }
+  label { display: block; font-weight: 600; margin-bottom: 6px; }
+  textarea { width: 100%; min-height: 260px; padding: 12px; border: 1px solid var(--line);
+             border-radius: 6px; background: var(--panel); color: var(--ink);
+             font: 14px/1.5 ui-monospace, Consolas, monospace; resize: vertical; }
+  textarea:focus-visible, button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 14px; }
+  button { background: var(--accent); color: #fff; border: 0; border-radius: 6px;
+           padding: 10px 20px; font-size: 1rem; font-weight: 600; cursor: pointer; }
+  @media (prefers-color-scheme: dark) { button { color: #04201d; } }
+  button:disabled { opacity: .6; cursor: wait; }
+  .hint { color: var(--muted); font-size: .9rem; }
+  #error { color: var(--bad); font-weight: 600; }
+  #result { margin-top: 36px; display: none; }
+  .score-line { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
+  .score { font-size: 4.2rem; font-weight: 700; line-height: 1; letter-spacing: -0.03em; }
+  .grade { font-size: 1.2rem; font-weight: 600; }
+  .bar { height: 10px; background: var(--line); border-radius: 5px; overflow: hidden; margin: 12px 0 28px; }
+  .bar > span { display: block; height: 100%; background: var(--accent); transition: width .5s; }
+  @media (prefers-reduced-motion: reduce) { .bar > span { transition: none; } }
+  h2 { font-size: 1.1rem; margin: 26px 0 8px; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 14px 16px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip { padding: 3px 10px; border-radius: 999px; border: 1px solid var(--accent); font-size: .9rem; }
+  .chip.miss { border-color: var(--warn); color: var(--warn); }
+  .cat { margin: 0 0 10px; }
+  .cat b { display: block; font-size: .9rem; color: var(--muted); margin-bottom: 4px; }
+  ul.checks { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+  ul.checks li::before { content: "\2713  "; color: var(--accent); font-weight: 700; }
+  ul.checks li.no::before { content: "\2717  "; color: var(--bad); }
+  ul.tips { margin: 0; padding-left: 20px; }
+  ul.tips li { margin-bottom: 6px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>AI Resume Analyzer</h1>
+  <p class="sub">Paste a resume to get an ATS-style score, the skills it shows, and concrete fixes. Add a job description to see how well the two match.</p>
+
+  <div class="grid">
+    <div>
+      <label for="resume">Resume text</label>
+      <textarea id="resume" placeholder="Paste your resume here, with headings such as Education, Experience, Skills, Projects."></textarea>
+      <div class="row">
+        <input type="file" id="file" accept=".txt,text/plain" aria-label="Load a .txt resume">
+        <span class="hint">Or load a .txt file</span>
+      </div>
+    </div>
+    <div>
+      <label for="job">Job description (optional)</label>
+      <textarea id="job" placeholder="Paste the job posting to check skill coverage."></textarea>
+    </div>
+  </div>
+
+  <div class="row">
+    <button id="go">Analyze resume</button>
+    <span id="error" role="alert"></span>
+  </div>
+
+  <section id="result" aria-live="polite">
+    <div class="score-line">
+      <span class="score" id="score">0</span>
+      <span class="grade" id="grade"></span>
+      <span class="hint" id="meta"></span>
+    </div>
+    <div class="bar"><span id="barfill" style="width:0"></span></div>
+
+    <div id="jobBox" hidden>
+      <h2>Job match: <span id="jobPct"></span></h2>
+      <div class="panel">
+        <div class="cat"><b>Matched skills</b><div class="chips" id="matched"></div></div>
+        <div class="cat"><b>Missing skills</b><div class="chips" id="missing"></div></div>
+      </div>
+    </div>
+
+    <h2>Resume checklist</h2>
+    <div class="panel"><ul class="checks" id="checks"></ul></div>
+
+    <h2>Skills found</h2>
+    <div class="panel" id="skills"></div>
+
+    <h2>What to improve</h2>
+    <div class="panel"><ul class="tips" id="tips"></ul></div>
+  </section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+
+function fill(el, items, cls) {
+  el.replaceChildren();
+  if (!items.length) { el.textContent = "None"; return; }
+  items.forEach(t => {
+    const s = document.createElement("span");
+    s.className = "chip" + (cls ? " " + cls : "");
+    s.textContent = t;
+    el.appendChild(s);
+  });
+}
+
+function render(d) {
+  $("score").textContent = d.score;
+  $("grade").textContent = d.grade;
+  $("meta").textContent = d.wordCount + " words, " + d.actionVerbs + " action verbs";
+  $("barfill").style.width = d.score + "%";
+
+  const jb = $("jobBox");
+  jb.hidden = !d.hasJobDescription;
+  if (d.hasJobDescription) {
+    $("jobPct").textContent = d.jobMatchPercent + "%";
+    fill($("matched"), d.matchedSkills);
+    fill($("missing"), d.missingSkills, "miss");
+  }
+
+  const checks = $("checks");
+  checks.replaceChildren();
+  const items = Object.entries(d.sections);
+  items.push(["Email", d.contact.email], ["Phone", d.contact.phone]);
+  items.forEach(([name, ok]) => {
+    const li = document.createElement("li");
+    li.textContent = name;
+    if (!ok) li.className = "no";
+    checks.appendChild(li);
+  });
+
+  const skills = $("skills");
+  skills.replaceChildren();
+  const cats = Object.entries(d.skills);
+  if (!cats.length) skills.textContent = "No known skills detected.";
+  cats.forEach(([cat, list]) => {
+    const wrap = document.createElement("div");
+    wrap.className = "cat";
+    const b = document.createElement("b");
+    b.textContent = cat;
+    const chips = document.createElement("div");
+    chips.className = "chips";
+    fill(chips, list);
+    wrap.append(b, chips);
+    skills.appendChild(wrap);
+  });
+
+  const tips = $("tips");
+  tips.replaceChildren();
+  d.suggestions.forEach(t => {
+    const li = document.createElement("li");
+    li.textContent = t;
+    tips.appendChild(li);
+  });
+
+  $("result").style.display = "block";
+  $("result").scrollIntoView({ behavior: "smooth" });
+}
+
+$("go").addEventListener("click", async () => {
+  $("error").textContent = "";
+  const btn = $("go");
+  btn.disabled = true;
+  try {
+    const res = await fetch("api/analyze", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ resume: $("resume").value, job: $("job").value })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Analysis failed.");
+    render(data);
+  } catch (e) {
+    $("error").textContent = e.message + " Check that the Java server is running.";
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+$("file").addEventListener("change", e => {
+  const f = e.target.files[0];
+  if (f) f.text().then(t => { $("resume").value = t; });
+});
+</script>
+</body>
+</html>
